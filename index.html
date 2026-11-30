@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,23 +12,33 @@ header{padding:20px;display:flex;justify-content:space-between;align-items:cente
 .logo{font-size:25px;font-weight:900;letter-spacing:2px}
 .logo span{color:#9d75ff}
 .pro{background:#291c45;color:#c9aaff;padding:7px 12px;border-radius:20px;font-size:11px}
-main{padding:20px;max-width:650px;margin:auto}
+main{padding:20px;max-width:720px;margin:auto}
 h1{font-size:29px;margin-bottom:8px}
-.sub{color:#999;font-size:14px}
-.card{background:#15151f;border:1px solid #30303e;border-radius:16px;padding:18px;margin-top:22px}
+.sub{color:#a2a2b5;font-size:14px;line-height:1.5}
+.card{background:#15151f;border:1px solid #30303e;border-radius:16px;padding:18px;margin-top:20px}
 h3{margin-top:0}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mode{background:#20202d;border:1px solid #39394b;padding:15px;border-radius:12px;color:white;text-align:left;font-size:15px}
 .mode.active{border-color:#a17aff;background:#29203d}
-textarea{width:100%;height:120px;background:#0c0c14;border:1px solid #383849;border-radius:10px;padding:13px;color:white;resize:vertical;font-size:15px}
-select{background:#20202d;color:white;border:1px solid #39394b;padding:12px;border-radius:9px;width:100%}
+textarea,input[type="text"],input[type="url"]{width:100%;background:#0c0c14;border:1px solid #383849;border-radius:10px;padding:13px;color:white;font-size:15px}
+textarea{height:120px;resize:vertical}
+select{background:#20202d;color:white;border:1px solid #39394b;padding:12px;border-radius:9px;width:100%;font-size:14px}
 button{cursor:pointer}
 .generate{width:100%;padding:16px;background:linear-gradient(100deg,#7746dc,#ae72ff);border:0;border-radius:12px;color:white;font-size:16px;font-weight:bold;margin-top:17px}
-.generate:active{opacity:.8}
-.row{display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px}
-small{color:#999}
+.generate:active{opacity:.85}
+.secondary-btn{background:#222233;border:1px solid #3f3f57;color:#e4d9ff;padding:10px 14px;border-radius:10px;font-size:13px;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px;gap:10px}
+small{color:#9e9eb2}
+.pill{background:#201a30;border:1px solid #45366b;color:#cbb4ff;padding:6px 10px;border-radius:8px;font-size:12px}
+.progress-wrap{background:#0c0c14;border:1px solid #2f2f40;border-radius:999px;height:12px;overflow:hidden;margin-top:10px}
+.progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#7746dc,#b582ff);transition:width .25s ease}
+.clip-list{margin-top:12px;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.clip-item{background:#0c0c14;border:1px solid #2a2a3b;border-radius:10px;padding:10px 12px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+.status-ready{color:#6ee7b7;font-weight:bold}
+.status-queued{color:#fbbf24}
+pre{background:#0c0c14;border:1px solid #2b2b3b;border-radius:12px;padding:12px;overflow-x:auto;font-size:12px;color:#cfc7e8}
 footer{text-align:center;color:#777;padding:30px;font-size:12px}
-#message{color:#d0b8ff;font-size:13px;margin-top:12px}
+#message{color:#d0b8ff;font-size:13px;margin-top:12px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -39,86 +48,278 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 </header>
 <main>
 <h1>Create Your Vision.</h1>
-<p class="sub">Turn your imagination into AI videos.</p>
+<p class="sub">Turn 10-second AI clips into long-form MP4 videos—built for Android and PC.</p>
 
 <div class="card">
 <h3>Choose Creation Mode</h3>
 <div class="modes">
-<button class="mode active" onclick="setMode('Text to Video',this)">✍️ Text to Video</button>
-<button class="mode" onclick="setMode('Image to Video',this)">🖼️ Image to Video</button>
+<button class="mode active" id="btnText" onclick="setMode('Text to Video',this)">✍️ Text to Video</button>
+<button class="mode" id="btnImage" onclick="setMode('Image to Video',this)">🖼️ Image to Video</button>
 </div>
 </div>
 
 <div class="card">
 <h3 id="modeTitle">Text to Video</h3>
-<textarea id="prompt" maxlength="2000" placeholder="Describe the video you want to create..."></textarea>
+<textarea id="prompt" maxlength="2000" placeholder="Describe the video scene you want to generate..."></textarea>
 <div class="row">
 <small id="count">0 / 2000</small>
-<small>AI Prompt</small>
+<small>10s Clip Prompt</small>
 </div>
 
 <div id="upload" style="display:none">
-<p>Upload your image</p>
+<p class="sub">Reference image (kept for Image-to-Video workflow):</p>
 <input type="file" accept="image/*" id="image">
+<small id="imageName" style="display:block;margin-top:6px"></small>
 </div>
 
-<div class="row"><b>Video Duration</b></div>
-<select id="duration">
-<option value="30">30 Seconds</option>
-<option value="60">1 Minute</option>
-<option value="180">3 Minutes</option>
-<option value="300">5 Minutes</option>
-<option value="600">10 Minutes</option>
+<div class="row">
+<b>Target Duration</b>
+<span class="pill" id="clipPlanPill">3 Clips × 10s (30s)</span>
+</div>
+<select id="duration" onchange="updateClipPlan()">
+<option value="30">30 Seconds (3 clips × 10s)</option>
+<option value="60">1 Minute (6 clips × 10s)</option>
+<option value="180">3 Minutes (18 clips × 10s)</option>
+<option value="300">5 Minutes (30 clips × 10s)</option>
+<option value="600">10 Minutes (60 clips × 10s)</option>
 </select>
 
 <div class="row"><b>Aspect Ratio</b></div>
 <select id="ratio">
-<option>16:9 Landscape</option>
-<option>9:16 Portrait</option>
-<option>1:1 Square</option>
-<option>4:5 Facebook</option>
+<option value="16:9">16:9 Landscape</option>
+<option value="9:16">9:16 Portrait</option>
+<option value="1:1">1:1 Square</option>
+<option value="4:5">4:5 Facebook</option>
 </select>
 
 <div class="row"><b>Video Quality</b></div>
 <select id="quality">
-<option>720p HD</option>
-<option>1080p Full HD</option>
+<option value="720p">720p HD</option>
+<option value="1080p">1080p Full HD</option>
 </select>
 
-<button class="generate" onclick="generate()">✦ Create AI Video</button>
+<div class="row"><b>Free GPU / Worker Endpoint (Optional)</b></div>
+<input type="url" id="workerUrl" placeholder="https://your-worker-url.example/generate">
+
+<button class="generate" onclick="queueClipBatch()">✦ Save Project & Queue 10s Clip</button>
 <div id="message"></div>
 </div>
 
 <div class="card">
-<h3>My Studio</h3>
-<p class="sub">Your generated projects will appear here.</p>
+<div class="row" style="margin-top:0">
+<h3 style="margin:0">My Studio & Clip Merge Tracker</h3>
+<span class="pill" id="progressText">0 / 3 Ready</span>
+</div>
+<p class="sub" id="studioSummary">No saved project yet.</p>
+
+<div class="progress-wrap">
+<div class="progress-bar" id="progressBar"></div>
+</div>
+
+<div class="clip-list" id="clipList"></div>
+
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+<button class="secondary-btn" onclick="markNextClipReady()">✓ Mark Next 10s Clip Ready</button>
+<button class="secondary-btn" onclick="resetClips()">↺ Reset Clips</button>
+</div>
+
+<div class="row"><b>FFmpeg Job Payload (For Python Backend)</b></div>
+<pre id="jobJson">{}</pre>
 </div>
 </main>
 <footer> DORO AI © 2026 · Personal AI Video Studio </footer>
 
 <script>
-let mode="Text to Video";
-function setMode(value,button){
- mode=value;
- document.getElementById("modeTitle").innerText=value;
- document.querySelectorAll(".mode").forEach(b=>b.classList.remove("active"));
- button.classList.add("active");
- document.getElementById("upload").style.display=
- value==="Image to Video"?"block":"none";
+const STORAGE_KEY = "doro_ai_studio_v1";
+const CLIP_SECONDS = 10;
+
+let state = {
+  mode: "Text to Video",
+  prompt: "",
+  imageName: "",
+  durationSec: 30,
+  ratio: "16:9",
+  quality: "720p",
+  workerUrl: "",
+  clips: []
+};
+
+const promptEl = document.getElementById("prompt");
+const durationEl = document.getElementById("duration");
+const ratioEl = document.getElementById("ratio");
+const qualityEl = document.getElementById("quality");
+const workerUrlEl = document.getElementById("workerUrl");
+const imageEl = document.getElementById("image");
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
-const prompt=document.getElementById("prompt");
-prompt.addEventListener("input",()=>{
- document.getElementById("count").innerText=prompt.value.length+" / 2000";
+
+function loadState() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    state = { ...state, ...parsed };
+  } catch (e) {
+    console.warn("Could not parse saved state", e);
+  }
+}
+
+function setMode(value, button) {
+  state.mode = value;
+  document.getElementById("modeTitle").innerText = value;
+  document.querySelectorAll(".mode").forEach(b => b.classList.remove("active"));
+  if (button) button.classList.add("active");
+  document.getElementById("upload").style.display = value === "Image to Video" ? "block" : "none";
+  saveState();
+  renderAll();
+}
+
+function syncClipCount(targetCount) {
+  const current = state.clips.length;
+  if (current < targetCount) {
+    for (let i = current + 1; i <= targetCount; i++) {
+      state.clips.push({
+        index: i,
+        durationSec: CLIP_SECONDS,
+        status: "queued",
+        prompt: state.prompt || ""
+      });
+    }
+  } else if (current > targetCount) {
+    state.clips = state.clips.slice(0, targetCount);
+  }
+}
+
+function updateClipPlan() {
+  state.durationSec = parseInt(durationEl.value, 10) || 30;
+  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
+  document.getElementById("clipPlanPill").innerText = `${totalClips} Clips × 10s (${state.durationSec}s)`;
+  syncClipCount(totalClips);
+  saveState();
+  renderAll();
+}
+
+function queueClipBatch() {
+  const text = promptEl.value.trim();
+  if (!text) {
+    alert("Please enter a video description.");
+    return;
+  }
+  if (state.mode === "Image to Video" && !imageEl.files.length && !state.imageName) {
+    alert("Please upload an image.");
+    return;
+  }
+
+  state.prompt = text;
+  state.ratio = ratioEl.value;
+  state.quality = qualityEl.value;
+  state.workerUrl = workerUrlEl.value.trim();
+  if (imageEl.files.length) {
+    state.imageName = imageEl.files[0].name;
+  }
+
+  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
+  syncClipCount(totalClips);
+
+  const nextQueued = state.clips.find(c => c.status === "queued");
+  if (nextQueued) {
+    nextQueued.prompt = text;
+  }
+
+  saveState();
+  renderAll();
+
+  document.getElementById("message").innerText = state.workerUrl
+    ? `Saved project & queued Clip #${nextQueued ? nextQueued.index : 1} for worker: ${state.workerUrl}`
+    : `Saved project locally (${totalClips} clips × 10s planned). Connect a free GPU Python worker in the next step to render real MP4 clips.`;
+}
+
+function markNextClipReady() {
+  const next = state.clips.find(c => c.status !== "ready");
+  if (!next) {
+    document.getElementById("message").innerText = "All clips in this project are marked ready for FFmpeg merge.";
+    return;
+  }
+  next.status = "ready";
+  next.prompt = state.prompt || next.prompt;
+  saveState();
+  renderAll();
+}
+
+function resetClips() {
+  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
+  state.clips = [];
+  syncClipCount(totalClips);
+  saveState();
+  renderAll();
+}
+
+function renderAll() {
+  promptEl.value = state.prompt;
+  document.getElementById("count").innerText = `${state.prompt.length} / 2000`;
+  durationEl.value = String(state.durationSec);
+  ratioEl.value = state.ratio;
+  qualityEl.value = state.quality;
+  workerUrlEl.value = state.workerUrl;
+  document.getElementById("modeTitle").innerText = state.mode;
+  document.getElementById("btnText").classList.toggle("active", state.mode === "Text to Video");
+  document.getElementById("btnImage").classList.toggle("active", state.mode === "Image to Video");
+  document.getElementById("upload").style.display = state.mode === "Image to Video" ? "block" : "none";
+  document.getElementById("imageName").innerText = state.imageName ? `Selected file: ${state.imageName}` : "";
+
+  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
+  syncClipCount(totalClips);
+
+  const readyCount = state.clips.filter(c => c.status === "ready").length;
+  const pct = Math.round((readyCount / totalClips) * 100);
+
+  document.getElementById("clipPlanPill").innerText = `${totalClips} Clips × 10s (${state.durationSec}s)`;
+  document.getElementById("progressText").innerText = `${readyCount} / ${totalClips} Ready`;
+  document.getElementById("progressBar").style.width = `${pct}%`;
+
+  document.getElementById("studioSummary").innerText = state.prompt
+    ? `Mode: ${state.mode} · Ratio: ${state.ratio} · Quality: ${state.quality} · Merged output: ${readyCount * CLIP_SECONDS}s / ${state.durationSec}s`
+    : "No saved project yet. Enter a prompt and save your clip plan.";
+
+  const listEl = document.getElementById("clipList");
+  listEl.innerHTML = state.clips.map(clip => `
+    <div class="clip-item">
+      <span>Clip #${clip.index} (${clip.durationSec}s) — ${clip.prompt ? clip.prompt.slice(0, 38) + (clip.prompt.length > 38 ? "..." : "") : "No prompt"}</span>
+      <span class="${clip.status === "ready" ? "status-ready" : "status-queued"}">${clip.status.toUpperCase()}</span>
+    </div>
+  `).join("");
+
+  const payload = {
+    project: "DORO AI",
+    mode: state.mode,
+    clip_duration_seconds: CLIP_SECONDS,
+    target_duration_seconds: state.durationSec,
+    total_clips: totalClips,
+    ready_clips: readyCount,
+    aspect_ratio: state.ratio,
+    quality: state.quality,
+    prompt: state.prompt,
+    output_filename: `doro_ai_${state.durationSec}s.mp4`
+  };
+  document.getElementById("jobJson").innerText = JSON.stringify(payload, null, 2);
+}
+
+promptEl.addEventListener("input", () => {
+  state.prompt = promptEl.value;
+  document.getElementById("count").innerText = `${promptEl.value.length} / 2000`;
+  saveState();
 });
-function generate(){
- const text=prompt.value.trim();
- if(!text){alert("Please enter a video description.");return;}
- if(mode==="Image to Video"&&!document.getElementById("image").files.length){
- alert("Please upload an image.");return;
- }
- document.getElementById("message").innerText=
- "Your project settings are ready. AI generation engine will be connected in the next development stage.";
-}
+
+imageEl.addEventListener("change", () => {
+  state.imageName = imageEl.files.length ? imageEl.files[0].name : "";
+  document.getElementById("imageName").innerText = state.imageName ? `Selected file: ${state.imageName}` : "";
+  saveState();
+});
+
+loadState();
+renderAll();
 </script>
 </body>
 </html>
