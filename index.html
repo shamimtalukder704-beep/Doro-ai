@@ -74,7 +74,7 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 
 <div class="row">
 <b>Target Duration</b>
-<span class="pill" id="clipPlanPill">3 Clips × 10s (30s)</span>
+<span class="pill" id="clipPlanPill">60 Clips × 10s (600s)</span>
 </div>
 <select id="duration" onchange="updateClipPlan()">
 <option value="30">30 Seconds (3 clips × 10s)</option>
@@ -98,7 +98,10 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 <option value="1080p">1080p Full HD</option>
 </select>
 
-<button class="generate" onclick="saveProjectPrompt()">✦ Save Prompt & Plan</button>
+<div class="row"><b>Live Worker Base URL (Optional)</b></div>
+<input type="url" id="workerUrl" placeholder="https://xxxx.ngrok-free.app">
+
+<button class="generate" id="genBtn" onclick="triggerGeneration()">✦ Generate 10s Clip via Worker</button>
 <div id="message"></div>
 </div>
 
@@ -129,7 +132,7 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 <footer> DORO AI © 2026 · Personal AI Video Studio </footer>
 
 <script>
-const STORAGE_KEY = "doro_ai_studio_v2";
+const STORAGE_KEY = "doro_ai_studio_v3";
 const CLIP_SECONDS = 10;
 
 let state = {
@@ -139,6 +142,7 @@ let state = {
   durationSec: 600,
   ratio: "16:9",
   quality: "720p",
+  workerUrl: "",
   readyClips: 0,
   targetClips: 60,
   clipNames: [],
@@ -149,6 +153,7 @@ const promptEl = document.getElementById("prompt");
 const durationEl = document.getElementById("duration");
 const ratioEl = document.getElementById("ratio");
 const qualityEl = document.getElementById("quality");
+const workerUrlEl = document.getElementById("workerUrl");
 const imageEl = document.getElementById("image");
 
 function saveState() {
@@ -182,8 +187,9 @@ function updateClipPlan() {
   renderAll();
 }
 
-function saveProjectPrompt() {
+async function triggerGeneration() {
   const text = promptEl.value.trim();
+  const baseUrl = workerUrlEl.value.trim().replace(/\/+$/, "");
   if (!text) {
     alert("Please enter a video description.");
     return;
@@ -192,16 +198,60 @@ function saveProjectPrompt() {
     alert("Please upload an image.");
     return;
   }
+
   state.prompt = text;
   state.ratio = ratioEl.value;
   state.quality = qualityEl.value;
+  state.workerUrl = baseUrl;
   if (imageEl.files.length) {
     state.imageName = imageEl.files[0].name;
   }
   saveState();
   renderAll();
-  document.getElementById("message").innerText =
-    `Saved settings for ${state.targetClips} clips (${state.durationSec}s). Use your Colab notebook to generate clips and export doro_progress.json.`;
+
+  const msgEl = document.getElementById("message");
+  const btnEl = document.getElementById("genBtn");
+
+  if (!baseUrl) {
+    msgEl.innerText =
+      "Settings saved locally. To generate directly from this dashboard, enter an active Worker Base URL (from your live Python server) or generate in Colab and sync doro_progress.json.";
+    return;
+  }
+
+  btnEl.disabled = true;
+  msgEl.innerText = `Sending request to ${baseUrl}/generate-clip ...`;
+
+  try {
+    const res = await fetch(`${baseUrl}/generate-clip`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: state.prompt,
+        mode: state.mode,
+        aspect_ratio: state.ratio,
+        quality: state.quality,
+        target_clips: state.targetClips
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    if (typeof data.ready_clips === "number") {
+      state.readyClips = data.ready_clips;
+    }
+    if (Array.isArray(data.clips)) {
+      state.clipNames = data.clips;
+    }
+    saveState();
+    renderAll();
+    msgEl.innerText = data.message || `Clip generated: ${data.created_clip || "OK"}`;
+  } catch (err) {
+    msgEl.innerText =
+      `Could not reach live worker (${err.message}). Free GitHub Pages cannot host GPU Python directly—start the Python worker with a public tunnel URL or generate clips in Colab and import doro_progress.json.`;
+  } finally {
+    btnEl.disabled = false;
+  }
 }
 
 function importProgressJson(event) {
@@ -242,6 +292,7 @@ function renderAll() {
   durationEl.value = String(state.durationSec);
   ratioEl.value = state.ratio;
   qualityEl.value = state.quality;
+  workerUrlEl.value = state.workerUrl;
   document.getElementById("modeTitle").innerText = state.mode;
   document.getElementById("btnText").classList.toggle("active", state.mode === "Text to Video");
   document.getElementById("btnImage").classList.toggle("active", state.mode === "Image to Video");
@@ -272,7 +323,7 @@ function renderAll() {
     listEl.innerHTML = `
       <div class="clip-item">
         <span>No clips synced yet</span>
-        <span class="status-queued">WAITING FOR JSON</span>
+        <span class="status-queued">WAITING FOR JSON / WORKER</span>
       </div>
     `;
   }
@@ -281,6 +332,11 @@ function renderAll() {
 promptEl.addEventListener("input", () => {
   state.prompt = promptEl.value;
   document.getElementById("count").innerText = `${promptEl.value.length} / 2000`;
+  saveState();
+});
+
+workerUrlEl.addEventListener("input", () => {
+  state.workerUrl = workerUrlEl.value.trim();
   saveState();
 });
 
