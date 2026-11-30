@@ -32,7 +32,7 @@ small{color:#9e9eb2}
 .pill{background:#201a30;border:1px solid #45366b;color:#cbb4ff;padding:6px 10px;border-radius:8px;font-size:12px}
 .progress-wrap{background:#0c0c14;border:1px solid #2f2f40;border-radius:999px;height:12px;overflow:hidden;margin-top:10px}
 .progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#7746dc,#b582ff);transition:width .25s ease}
-.clip-list{margin-top:12px;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.clip-list{margin-top:12px;max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 .clip-item{background:#0c0c14;border:1px solid #2a2a3b;border-radius:10px;padding:10px 12px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
 .status-ready{color:#6ee7b7;font-weight:bold}
 .status-queued{color:#fbbf24}
@@ -81,7 +81,7 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 <option value="60">1 Minute (6 clips × 10s)</option>
 <option value="180">3 Minutes (18 clips × 10s)</option>
 <option value="300">5 Minutes (30 clips × 10s)</option>
-<option value="600">10 Minutes (60 clips × 10s)</option>
+<option value="600" selected>10 Minutes (60 clips × 10s)</option>
 </select>
 
 <div class="row"><b>Aspect Ratio</b></div>
@@ -98,19 +98,19 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 <option value="1080p">1080p Full HD</option>
 </select>
 
-<div class="row"><b>Free GPU / Worker Endpoint (Optional)</b></div>
-<input type="url" id="workerUrl" placeholder="https://your-worker-url.example/generate">
-
-<button class="generate" onclick="queueClipBatch()">✦ Save Project & Queue 10s Clip</button>
+<button class="generate" onclick="saveProjectPrompt()">✦ Save Prompt & Plan</button>
 <div id="message"></div>
 </div>
 
 <div class="card">
 <div class="row" style="margin-top:0">
 <h3 style="margin:0">My Studio & Clip Merge Tracker</h3>
-<span class="pill" id="progressText">0 / 3 Ready</span>
+<span class="pill" id="progressText">0 / 60 Ready</span>
 </div>
-<p class="sub" id="studioSummary">No saved project yet.</p>
+<p class="sub" id="studioSummary">Import doro_progress.json from Google Drive to sync real clip progress.</p>
+
+<div class="row"><b>Sync Colab / Drive Progress JSON</b></div>
+<input type="file" accept=".json,application/json" id="progressJsonInput" onchange="importProgressJson(event)">
 
 <div class="progress-wrap">
 <div class="progress-bar" id="progressBar"></div>
@@ -119,36 +119,36 @@ footer{text-align:center;color:#777;padding:30px;font-size:12px}
 <div class="clip-list" id="clipList"></div>
 
 <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
-<button class="secondary-btn" onclick="markNextClipReady()">✓ Mark Next 10s Clip Ready</button>
-<button class="secondary-btn" onclick="resetClips()">↺ Reset Clips</button>
+<button class="secondary-btn" onclick="resetProgress()">↺ Reset Tracker</button>
 </div>
 
-<div class="row"><b>FFmpeg Job Payload (For Python Backend)</b></div>
-<pre id="jobJson">{}</pre>
+<div class="row"><b>Merged Drive Video Path</b></div>
+<pre id="drivePath">/content/drive/MyDrive/DORO_AI/doro_ai_merged_video.mp4</pre>
 </div>
 </main>
 <footer> DORO AI © 2026 · Personal AI Video Studio </footer>
 
 <script>
-const STORAGE_KEY = "doro_ai_studio_v1";
+const STORAGE_KEY = "doro_ai_studio_v2";
 const CLIP_SECONDS = 10;
 
 let state = {
   mode: "Text to Video",
   prompt: "",
   imageName: "",
-  durationSec: 30,
+  durationSec: 600,
   ratio: "16:9",
   quality: "720p",
-  workerUrl: "",
-  clips: []
+  readyClips: 0,
+  targetClips: 60,
+  clipNames: [],
+  mergedDrivePath: "/content/drive/MyDrive/DORO_AI/doro_ai_merged_video.mp4"
 };
 
 const promptEl = document.getElementById("prompt");
 const durationEl = document.getElementById("duration");
 const ratioEl = document.getElementById("ratio");
 const qualityEl = document.getElementById("quality");
-const workerUrlEl = document.getElementById("workerUrl");
 const imageEl = document.getElementById("image");
 
 function saveState() {
@@ -159,10 +159,9 @@ function loadState() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return;
   try {
-    const parsed = JSON.parse(raw);
-    state = { ...state, ...parsed };
+    state = { ...state, ...JSON.parse(raw) };
   } catch (e) {
-    console.warn("Could not parse saved state", e);
+    console.warn("Failed to parse saved state", e);
   }
 }
 
@@ -176,32 +175,14 @@ function setMode(value, button) {
   renderAll();
 }
 
-function syncClipCount(targetCount) {
-  const current = state.clips.length;
-  if (current < targetCount) {
-    for (let i = current + 1; i <= targetCount; i++) {
-      state.clips.push({
-        index: i,
-        durationSec: CLIP_SECONDS,
-        status: "queued",
-        prompt: state.prompt || ""
-      });
-    }
-  } else if (current > targetCount) {
-    state.clips = state.clips.slice(0, targetCount);
-  }
-}
-
 function updateClipPlan() {
-  state.durationSec = parseInt(durationEl.value, 10) || 30;
-  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
-  document.getElementById("clipPlanPill").innerText = `${totalClips} Clips × 10s (${state.durationSec}s)`;
-  syncClipCount(totalClips);
+  state.durationSec = parseInt(durationEl.value, 10) || 600;
+  state.targetClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
   saveState();
   renderAll();
 }
 
-function queueClipBatch() {
+function saveProjectPrompt() {
   const text = promptEl.value.trim();
   if (!text) {
     alert("Please enter a video description.");
@@ -211,47 +192,46 @@ function queueClipBatch() {
     alert("Please upload an image.");
     return;
   }
-
   state.prompt = text;
   state.ratio = ratioEl.value;
   state.quality = qualityEl.value;
-  state.workerUrl = workerUrlEl.value.trim();
   if (imageEl.files.length) {
     state.imageName = imageEl.files[0].name;
   }
-
-  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
-  syncClipCount(totalClips);
-
-  const nextQueued = state.clips.find(c => c.status === "queued");
-  if (nextQueued) {
-    nextQueued.prompt = text;
-  }
-
   saveState();
   renderAll();
-
-  document.getElementById("message").innerText = state.workerUrl
-    ? `Saved project & queued Clip #${nextQueued ? nextQueued.index : 1} for worker: ${state.workerUrl}`
-    : `Saved project locally (${totalClips} clips × 10s planned). Connect a free GPU Python worker in the next step to render real MP4 clips.`;
+  document.getElementById("message").innerText =
+    `Saved settings for ${state.targetClips} clips (${state.durationSec}s). Use your Colab notebook to generate clips and export doro_progress.json.`;
 }
 
-function markNextClipReady() {
-  const next = state.clips.find(c => c.status !== "ready");
-  if (!next) {
-    document.getElementById("message").innerText = "All clips in this project are marked ready for FFmpeg merge.";
-    return;
-  }
-  next.status = "ready";
-  next.prompt = state.prompt || next.prompt;
-  saveState();
-  renderAll();
+function importProgressJson(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = JSON.parse(e.target.result);
+      state.readyClips = Number(data.ready_clips) || 0;
+      state.targetClips = Number(data.target_clips) || 60;
+      state.durationSec = Number(data.target_duration_seconds) || (state.targetClips * CLIP_SECONDS);
+      state.clipNames = Array.isArray(data.clips) ? data.clips : [];
+      if (data.merged_video_drive_path) {
+        state.mergedDrivePath = data.merged_video_drive_path;
+      }
+      saveState();
+      renderAll();
+      document.getElementById("message").innerText =
+        `Synced ${state.readyClips}/${state.targetClips} clips from ${file.name}.`;
+    } catch (err) {
+      alert("Invalid JSON file.");
+    }
+  };
+  reader.readAsText(file);
 }
 
-function resetClips() {
-  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
-  state.clips = [];
-  syncClipCount(totalClips);
+function resetProgress() {
+  state.readyClips = 0;
+  state.clipNames = [];
   saveState();
   renderAll();
 }
@@ -262,48 +242,40 @@ function renderAll() {
   durationEl.value = String(state.durationSec);
   ratioEl.value = state.ratio;
   qualityEl.value = state.quality;
-  workerUrlEl.value = state.workerUrl;
   document.getElementById("modeTitle").innerText = state.mode;
   document.getElementById("btnText").classList.toggle("active", state.mode === "Text to Video");
   document.getElementById("btnImage").classList.toggle("active", state.mode === "Image to Video");
   document.getElementById("upload").style.display = state.mode === "Image to Video" ? "block" : "none";
   document.getElementById("imageName").innerText = state.imageName ? `Selected file: ${state.imageName}` : "";
 
-  const totalClips = Math.max(1, Math.round(state.durationSec / CLIP_SECONDS));
-  syncClipCount(totalClips);
+  const total = Math.max(1, state.targetClips);
+  const ready = Math.min(state.readyClips, total);
+  const pct = Math.min(100, Math.round((ready / total) * 100));
 
-  const readyCount = state.clips.filter(c => c.status === "ready").length;
-  const pct = Math.round((readyCount / totalClips) * 100);
-
-  document.getElementById("clipPlanPill").innerText = `${totalClips} Clips × 10s (${state.durationSec}s)`;
-  document.getElementById("progressText").innerText = `${readyCount} / ${totalClips} Ready`;
+  document.getElementById("clipPlanPill").innerText = `${total} Clips × 10s (${state.durationSec}s)`;
+  document.getElementById("progressText").innerText = `${ready} / ${total} Ready`;
   document.getElementById("progressBar").style.width = `${pct}%`;
+  document.getElementById("drivePath").innerText = state.mergedDrivePath;
 
-  document.getElementById("studioSummary").innerText = state.prompt
-    ? `Mode: ${state.mode} · Ratio: ${state.ratio} · Quality: ${state.quality} · Merged output: ${readyCount * CLIP_SECONDS}s / ${state.durationSec}s`
-    : "No saved project yet. Enter a prompt and save your clip plan.";
+  document.getElementById("studioSummary").innerText =
+    `Ready video: ${ready * CLIP_SECONDS}s / ${state.durationSec}s · Mode: ${state.mode} · Ratio: ${state.ratio} · Quality: ${state.quality}`;
 
   const listEl = document.getElementById("clipList");
-  listEl.innerHTML = state.clips.map(clip => `
-    <div class="clip-item">
-      <span>Clip #${clip.index} (${clip.durationSec}s) — ${clip.prompt ? clip.prompt.slice(0, 38) + (clip.prompt.length > 38 ? "..." : "") : "No prompt"}</span>
-      <span class="${clip.status === "ready" ? "status-ready" : "status-queued"}">${clip.status.toUpperCase()}</span>
-    </div>
-  `).join("");
-
-  const payload = {
-    project: "DORO AI",
-    mode: state.mode,
-    clip_duration_seconds: CLIP_SECONDS,
-    target_duration_seconds: state.durationSec,
-    total_clips: totalClips,
-    ready_clips: readyCount,
-    aspect_ratio: state.ratio,
-    quality: state.quality,
-    prompt: state.prompt,
-    output_filename: `doro_ai_${state.durationSec}s.mp4`
-  };
-  document.getElementById("jobJson").innerText = JSON.stringify(payload, null, 2);
+  if (state.clipNames.length > 0) {
+    listEl.innerHTML = state.clipNames.map((name, idx) => `
+      <div class="clip-item">
+        <span>#${idx + 1} · ${name} (10s)</span>
+        <span class="status-ready">READY</span>
+      </div>
+    `).join("");
+  } else {
+    listEl.innerHTML = `
+      <div class="clip-item">
+        <span>No clips synced yet</span>
+        <span class="status-queued">WAITING FOR JSON</span>
+      </div>
+    `;
+  }
 }
 
 promptEl.addEventListener("input", () => {
